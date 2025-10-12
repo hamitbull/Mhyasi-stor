@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="ha">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mhyasi Store — ASHIRU POS</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#2575fc" />
+
+  <!-- jsPDF + autotable for PDF export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
+
+  <!-- Paystack Inline (test) -->
+  <script src="https://js.paystack.co/v1/inline.js"></script>
+
+  <style>
+    :root{
+      --bg1:#6a11cb; --bg2:#2575fc;
+      --panel:#ffffff; --text:#0f172a; --muted:#667085;
+      --btn1:#2575fc; --btn2:#2e3cff;
+      --card-shadow:0 8px 30px rgba(2,6,23,0.12);
+      --success:#059669; --warn:#d97706; --info:#2563eb;
+    }
+    body{
+      margin:0;
+      font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif;
+      background:linear-gradient(135deg,var(--bg1),var(--bg2));
+      min-height:100vh;color:var(--text);
+    }
+    header{padding:12px 18px;color:#fff;font-weight:700;font-size:18px;background:rgba(0,0,0,0.12);display:flex;justify-content:space-between;align-items:center}
+    main{padding:18px;max-width:1200px;margin:18px auto;display:grid;grid-template-columns:1fr 420px;gap:16px}
+    .panel{background:var(--panel);border-radius:12px;padding:14px;box-shadow:var(--card-shadow)}
+    .row{display:flex;gap:10px;flex-wrap:wrap}
+    .input,button,select,textarea{padding:9px 12px;border-radius:8px;border:1px solid #e6e9ef;font-size:14px}
+    .btn{background:linear-gradient(90deg,var(--btn1),var(--btn2));color:white;border:none;cursor:pointer;padding:9px 12px;border-radius:8px}
+    .btn.ghost{background:transparent;color:var(--btn1);border:1px solid rgba(37,117,252,0.12)}
+    .small{font-size:13px;color:var(--muted)}
+    table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+    th,td{padding:8px;border-bottom:1px solid #eef2f7;text-align:left}
+    th{background:linear-gradient(90deg,var(--btn1),var(--bg1));color:#fff}
+    .center{text-align:center}
+    .notice{padding:10px;border-radius:8px;background:#fff4e6;border:1px solid #ffd8a8;color:#7a3e00;margin-bottom:12px}
+    .modal-backdrop{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(2,6,23,0.55);display:flex;align-items:center;justify-content:center;z-index:1200}
+    .modal{width:900px;max-width:96%;background:white;border-radius:12px;padding:16px;box-shadow:0 12px 40px rgba(2,6,23,0.3)}
+    @media(max-width:980px){main{grid-template-columns:1fr}}
+    a{color:var(--btn1)}
+    body.dark{
+      --bg1:#0f172a; --bg2:#0b1220;
+      --panel:#0b1220; --text:#e6eef8; --muted:#9aa7d8;
+      --btn1:#4f46e5; --btn2:#06b6d4;
+      --card-shadow:0 8px 30px rgba(255,255,255,0.03);
+    }
+    .toast-wrap{position:fixed;right:16px;top:16px;z-index:2000;display:flex;flex-direction:column;gap:10px}
+    .toast{min-width:220px;background:#111827;color:white;padding:10px 12px;border-radius:8px;box-shadow:0 8px 24px rgba(2,6,23,0.2);opacity:0.98}
+    .toast.success{background:var(--success)}
+    .toast.warn{background:var(--warn)}
+    .toast.info{background:var(--info)}
+    .theme-toggle{background:transparent;border:1px solid rgba(255,255,255,0.14);color:#fff;padding:8px 10px;border-radius:8px;cursor:pointer;margin-left:8px}
+    .small-muted{color:#94a3b8;font-size:13px}
+    .code-pill{display:inline-block;padding:6px 10px;border-radius:8px;background:#f1f5f9;border:1px solid #e2e8f0;font-weight:700}
+    .code-used{opacity:0.6;text-decoration:line-through}
+
+    /* Custom install popup */
+    #installPrompt{
+      position:fixed;left:16px;right:16px;bottom:24px;background:white;border-radius:12px;padding:12px;box-shadow:0 12px 40px rgba(2,6,23,0.2);display:none;z-index:3000;align-items:center;gap:12px;
+    }
+    #installPrompt .ip-left{display:flex;align-items:center;gap:10px}
+    #installPrompt img{width:56px;height:56px;border-radius:12px;object-fit:cover}
+    #installPrompt button{min-width:110px}
+  </style>
+</head>
+<body>
+  <header>
+    <div style="display:flex;align-items:center;gap:12px">
+      <div>🌊 Mhyasi Store — POS</div>
+      <button id="themeToggle" class="theme-toggle" title="Toggle theme">Toggle Theme</button>
+    </div>
+    <div id="authControls"></div>
+  </header>
+
+  <main>
+    <div>
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <div>
+            <div style="font-weight:700;font-size:18px">Manage Products</div>
+            <div class="small">New users can add up to <b id="freeLimitText">5</b> products before payment</div>
+            <div class="small" id="unlockCounter" style="margin-top:6px"></div>
+          </div>
+          <div class="small" id="whoInfo">Not logged in</div>
+        </div>
+
+        <div id="lockNoticeWrap"></div>
+
+        <div class="row" style="margin-bottom:10px">
+          <input id="pName" class="input" placeholder="Product name" style="flex:1" />
+          <input id="pPrice" class="input" placeholder="Price (₦)" type="number" style="width:120px" />
+          <input id="pQty" class="input" placeholder="Qty" type="number" style="width:100px" />
+          <button id="saveProductBtn" class="btn">Save</button>
+          <button id="resetFormBtn" class="btn ghost">Reset</button>
+        </div>
+
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+          <input id="searchProducts" class="input" placeholder="🔎 Search products..." />
+          <div class="small" style="margin-left:auto">Viewing: <b id="viewedLabel">—</b></div>
+        </div>
+
+        <div style="overflow:auto;max-height:420px">
+          <table id="productsTable" aria-label="products">
+            <thead><tr><th>Name</th><th class="center">Price</th><th class="center">Qty</th><th class="center">Actions</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div style="height:12px"></div>
+
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div style="font-weight:700">Summary</div>
+          <div class="small">For viewed account</div>
+        </div>
+        <div style="display:flex;gap:12px;margin-top:12px">
+          <div style="flex:1;padding:12px;border-radius:10px;background:#f7fbff;text-align:center">
+            <div class="small">Products</div>
+            <div style="font-weight:700;font-size:20px" id="sumItems">0</div>
+          </div>
+          <div style="flex:1;padding:12px;border-radius:10px;background:#fff;text-align:center">
+            <div class="small">Stock</div>
+            <div style="font-weight:700;font-size:20px" id="sumStock">0</div>
+          </div>
+          <div style="flex:1;padding:12px;border-radius:10px;background:#fff;text-align:center">
+            <div class="small">Value</div>
+            <div style="font-weight:700;font-size:20px" id="sumValue">₦0</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div style="font-weight:700">Cart / Invoice</div>
+          <div class="small">Create invoice from cart</div>
+        </div>
+
+        <div style="overflow:auto;max-height:200px;margin-top:8px">
+          <table id="cartTable"><thead><tr><th>Item</th><th class="center">Price</th><th class="center">Qty</th><th class="center">Total</th><th class="center">Action</th></tr></thead><tbody></tbody></table>
+        </div>
+
+        <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:12px">
+          <input id="customerName" class="input" placeholder="Customer (optional)" style="flex:1" />
+          <div style="min-width:140px;text-align:right">
+            <div class="small">Cart Total</div>
+            <div style="font-weight:800;font-size:18px" id="cartTotal">₦0</div>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:12px">
+          <button id="previewBtn" class="btn">Preview</button>
+          <button id="completeSaleBtn" class="btn">Complete Sale</button>
+          <button id="clearCartBtn" class="btn ghost">Clear</button>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div style="font-weight:700">Invoice History</div>
+          <div class="small">Saved per account</div>
+        </div>
+        <div id="historyList" style="margin-top:12px;max-height:160px;overflow:auto"></div>
+        <div style="display:flex;gap:8px;margin-top:12px">
+          <button id="exportCsvBtn" class="btn ghost">Export CSV</button>
+          <button id="exportPdfBtn" class="btn">Export PDF</button>
+          <button id="clearHistoryBtn" class="btn ghost">Clear History</button>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div style="font-weight:700">Payment / Unlock</div>
+          <div class="small">Request unlock when limit reached</div>
+        </div>
+        <div style="margin-top:10px">
+          <div class="small">Admin WhatsApp: <a href="https://wa.me/2349013025066" target="_blank">+2349013025066</a></div>
+          <div style="height:8px"></div>
+          <button id="openRequestPaymentBtn" class="btn">Request Payment (Admin)</button>
+          <button id="payToUnlockBtn" class="btn" style="margin-left:8px">Pay to Unlock (Paystack test)</button>
+          <button id="enterCodeBtn" class="btn ghost" style="margin-left:8px">Enter Unlock Code</button>
+          <div style="height:8px"></div>
+          <div class="small">Pending requests: <b id="pendingCount">0</b></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="modalRoot" style="display:none"></div>
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <!-- Custom install prompt UI -->
+  <div id="installPrompt" role="dialog" aria-hidden="true">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div class="ip-left">
+        <!-- default gradient icon (user can replace icon-192.png later) -->
+        <img src="icon-192.png" alt="Mhyasi Store" onerror="this.style.display='none'"/>
+        <div>
+          <div style="font-weight:700">Install Mhyasi Store</div>
+          <div class="small">Add to your home screen for quick access</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button id="installNowBtn" class="btn">Install</button>
+        <button id="installDismissBtn" class="btn ghost">Later</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ================= ASHIRU POS — Final with Admin Code History + PWA ============ */
+/* - Keeps original POS functionality (localStorage)                       */
+/* - Adds PWA install flow (custom popup)                                  */
+/* - App name: Mhyasi Store                                                 */
+/* ========================================================================== */
+
+const FREE_PRODUCT_LIMIT = 5;
+const UNLOCK_DURATION_DAYS = 30;
+const LS_USERS = "pos_users_v2";
+const LS_CURRENT = "pos_current_user_v2";
+const LS_PAY_REQS = "pos_pay_requests_v1";
+const LS_UNLOCK_CODES = "pos_unlock_codes_v1";
+const LS_THEME = "pos_theme_v1";
+
+/* Paystack public TEST key (change when ready) */
+const PAYSTACK_TEST_PUBLIC_KEY = "pk_test_1234567890abcdef12345678";
+
+let users = JSON.parse(localStorage.getItem(LS_USERS) || "[]");
+let currentUser = JSON.parse(localStorage.getItem(LS_CURRENT) || "null");
+let paymentRequests = JSON.parse(localStorage.getItem(LS_PAY_REQS) || "[]");
+let unlockCodes = JSON.parse(localStorage.getItem(LS_UNLOCK_CODES) || "[]");
+
+let viewedAccount = currentUser ? currentUser.username : null;
+let products = [];
+let invoices = [];
+let cart = [];
+let editingId = null;
+
+/* DOM refs */
+const authControls = document.getElementById("authControls");
+const whoInfo = document.getElementById("whoInfo");
+const productsTableBody = document.querySelector("#productsTable tbody");
+const sumItems = document.getElementById("sumItems");
+const sumStock = document.getElementById("sumStock");
+const sumValue = document.getElementById("sumValue");
+const viewedLabel = document.getElementById("viewedLabel");
+const lockNoticeWrap = document.getElementById("lockNoticeWrap");
+const freeLimitText = document.getElementById("freeLimitText");
+const unlockCounter = document.getElementById("unlockCounter");
+const pendingCount = document.getElementById("pendingCount");
+const historyList = document.getElementById("historyList");
+const cartTableBody = document.querySelector("#cartTable tbody");
+const cartTotalEl = document.getElementById("cartTotal");
+
+const pName = document.getElementById("pName");
+const pPrice = document.getElementById("pPrice");
+const pQty = document.getElementById("pQty");
+const saveProductBtn = document.getElementById("saveProductBtn");
+const resetFormBtn = document.getElementById("resetFormBtn");
+const searchProducts = document.getElementById("searchProducts");
+
+const previewBtn = document.getElementById("previewBtn");
+const completeSaleBtn = document.getElementById("completeSaleBtn");
+const clearCartBtn = document.getElementById("clearCartBtn");
+const openRequestPaymentBtn = document.getElementById("openRequestPaymentBtn");
+const payToUnlockBtn = document.getElementById("payToUnlockBtn");
+const enterCodeBtn = document.getElementById("enterCodeBtn");
+const exportCsvBtn = document.getElementById("exportCsvBtn");
+const exportPdfBtn = document.getElementById("exportPdfBtn");
+const clearHistoryBtn = document.getElementById("clearHistoryBtn");
+
+const themeToggle = document.getElementById("themeToggle");
+const toastWrap = document.getElementById("toastWrap");
+
+/* Install prompt elements */
+let deferredPrompt = null;
+const installPromptEl = document.getElementById("installPrompt");
+const installNowBtn = document.getElementById("installNowBtn");
+const installDismissBtn = document.getElementById("installDismissBtn");
+
+/* ---------- helpers ---------- */
+function escapeHtml(s){ if(!s) return ""; return String(s).replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function saveUsers(){ localStorage.setItem(LS_USERS, JSON.stringify(users)); }
+function saveCurrent(){ localStorage.setItem(LS_CURRENT, JSON.stringify(currentUser)); }
+function savePaymentRequests(){ localStorage.setItem(LS_PAY_REQS, JSON.stringify(paymentRequests)); }
+function saveUnlockCodes(){ localStorage.setItem(LS_UNLOCK_CODES, JSON.stringify(unlockCodes)); }
+function findUser(u){ return users.find(x=>x.username===u); }
+
+/* ---------- toast ---------- */
+function showToast(msg, type="info", timeout=3500){
+  const div = document.createElement("div");
+  div.className = "toast " + (type === "success" ? "success" : (type==="warn" ? "warn":"info"));
+  div.textContent = msg;
+  toastWrap.appendChild(div);
+  setTimeout(()=>{ div.style.opacity = "0"; setTimeout(()=>div.remove(),400); }, timeout);
+}
+
+/* ---------- theme ---------- */
+function loadTheme(){
+  const t = localStorage.getItem(LS_THEME) || "dark";
+  if(t === "dark") document.body.classList.add("dark");
+  else document.body.classList.remove("dark");
+  themeToggle.textContent = t === "dark" ? "Light Mode" : "Dark Mode";
+}
+function toggleTheme(){
+  const isDark = document.body.classList.toggle("dark");
+  localStorage.setItem(LS_THEME, isDark ? "dark" : "light");
+  themeToggle.textContent = isDark ? "Light Mode" : "Dark Mode";
+  showToast("Theme: " + (isDark ? "Dark" : "Light"), "info", 1200);
+}
+themeToggle.onclick = toggleTheme;
+
+/* ---------- ensure admin exists ---------- */
+function ensureAdminExists(){
+  const hasAdmin = users.some(u => u.isAdmin);
+  if(!hasAdmin){
+    const admin = { username: "admin", password: "admin123", isAdmin: true, products: [], invoices: [], unlockedUntil: null };
+    users.push(admin);
+    saveUsers();
+    console.log("Default admin created");
+  } else {
+    console.log("Admin exists");
+  }
+}
+
+/* ---------- auth (register/login/logout) ---------- */
+function registerUser(username,password){
+  username = (username||"").trim();
+  if(!username || !password) return { ok:false, msg:"Username & password required" };
+  if(findUser(username)) return { ok:false, msg:"Username taken" };
+  users.push({ username, password, isAdmin:false, products:[], invoices:[], unlockedUntil: null });
+  saveUsers();
+  showToast("Registered. Please login.", "success");
+  return { ok:true };
+}
+
+function loginUser(username,password){
+  const u = findUser(username);
+  if(!u) return { ok:false, msg:"No such user" };
+  if(u.password !== password) return { ok:false, msg:"Wrong password" };
+  currentUser = { username: u.username, isAdmin: !!u.isAdmin };
+  saveCurrent();
+  viewedAccount = currentUser.username;
+  loadViewedAccountData();
+  renderAll();
+  showToast("Logged in as " + currentUser.username, "success");
+  return { ok:true };
+}
+
+function logoutUser(){
+  currentUser = null;
+  saveCurrent();
+  viewedAccount = null;
+  products = [];
+  invoices = [];
+  cart = [];
+  editingId = null;
+  renderAll();
+  showToast("Logged out", "info");
+}
+
+/* ---------- load/persist viewed account ---------- */
+function loadViewedAccountData(){
+  if(!viewedAccount){ products = []; invoices = []; return; }
+  const u = findUser(viewedAccount);
+  if(!u){ products = []; invoices = []; return; }
+  products = u.products || [];
+  invoices = u.invoices || [];
+}
+
+function persistViewedAccountData(){
+  if(!viewedAccount) return;
+  const u = findUser(viewedAccount);
+  if(!u) return;
+  u.products = products;
+  u.invoices = invoices;
+  saveUsers();
+}
+
+/* ---------- modal ---------- */
+function showModal(html){
+  const root = document.getElementById("modalRoot");
+  root.style.display = "block";
+  root.innerHTML = `<div class="modal-backdrop" id="modalBackdrop"><div class="modal">${html}</div></div>`;
+  document.getElementById("modalBackdrop").onclick = (e)=>{ if(e.target.id === "modalBackdrop") closeModal(); };
+}
+function closeModal(){ const r=document.getElementById("modalRoot"); r.style.display="none"; r.innerHTML=""; }
+
+/* ---------- auth modals ---------- */
+function openRegister(){
+  showModal(`
+    <h3>Register</h3>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <input id="regUser" class="input" placeholder="Username" />
+      <input id="regPass" class="input" placeholder="Password" type="password" />
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="btn ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" id="doRegBtn">Create</button>
+    </div>
+  `);
+  setTimeout(()=> {
+    document.getElementById("doRegBtn").onclick = ()=>{
+      const u = document.getElementById("regUser").value.trim();
+      const p = document.getElementById("regPass").value;
+      const res = registerUser(u,p);
+      if(!res.ok) return alert(res.msg);
+      closeModal();
+    };
+  },50);
+}
+
+function openLogin(){
+  showModal(`
+    <h3>Login</h3>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <input id="loginUser" class="input" placeholder="Username" />
+      <input id="loginPass" class="input" placeholder="Password" type="password" />
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="btn ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" id="doLoginBtn">Login</button>
+    </div>
+  `);
+  setTimeout(()=> {
+    document.getElementById("doLoginBtn").onclick = ()=>{
+      const u = document.getElementById("loginUser").value.trim();
+      const p = document.getElementById("loginPass").value;
+      const res = loginUser(u,p);
+      if(!res.ok) return alert(res.msg);
+      closeModal();
+    };
+  },50);
+}
+
+/* ---------- admin panel (includes code history) ---------- */
+function openAdminPanel(){
+  if(!currentUser || !currentUser.isAdmin) return alert("Admin only");
+
+  // Payment requests list
+  const reqHtml = paymentRequests.length ? paymentRequests.map((r,i)=>`
+    <div style="padding:10px;border-radius:8px;border:1px solid #eef2f7;margin-bottom:8px">
+      <div style="font-weight:700">${escapeHtml(r.username)} — ₦${r.amount}</div>
+      <div class="small" style="margin-top:6px">${escapeHtml(r.details || "")}</div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+        <button class="btn ghost" onclick="declineRequest(${i})">Decline</button>
+        <button class="btn" onclick="approveRequest(${i})">Approve & Generate Code</button>
+      </div>
+    </div>
+  `).join("") : `<div class="small">No pending requests</div>`;
+
+  // Code history list (kept)
+  const codesHtml = unlockCodes.length ? unlockCodes.map((c,idx)=>{
+    const usedLabel = c.used ? `<span class="small-muted">Used by ${escapeHtml(c.usedBy||"-")} at ${new Date(c.usedAt).toLocaleString()}</span>` : `<span class="small-muted">Not used</span>`;
+    const expired = c.until < Date.now();
+    return `
+      <div style="padding:10px;border-radius:8px;border:1px solid #eef2f7;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <div><b>${escapeHtml(c.code)}</b> — for <b>${escapeHtml(c.for)}</b></div>
+          <div class="small-muted">Generated: ${new Date(c.when).toLocaleString()} — Valid until: ${new Date(c.until).toLocaleString()} ${expired?'<span style="color:#b91c1c"> (expired)</span>':''}</div>
+          <div style="margin-top:6px">${usedLabel}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+          <button class="btn ghost" onclick="copyCode('${c.code}')">📋 Copy</button>
+          <button class="btn" onclick="deleteCode(${idx})">Delete</button>
+        </div>
+      </div>
+    `;
+  }).join("") : `<div class="small">No codes generated yet</div>`;
+
+  showModal(`
+    <h3>Admin Panel</h3>
+    <div style="display:flex;gap:12px">
+      <div style="flex:1">
+        <h4>Pending Payment Requests</h4>
+        <div style="max-height:240px;overflow:auto;margin-top:8px">${reqHtml}</div>
+      </div>
+      <div style="flex:1">
+        <h4>Unlock Code History</h4>
+        <div style="max-height:240px;overflow:auto;margin-top:8px">${codesHtml}</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:space-between;margin-top:12px">
+      <div class="small">Total codes: <b>${unlockCodes.length}</b></div>
+      <div style="display:flex;gap:8px">
+        <button class="btn ghost" onclick="closeModal()">Close</button>
+        <button class="btn ghost" onclick="resetAppData()">🧹 Reset App Data</button>
+      </div>
+    </div>
+  `);
+}
+
+function approveRequest(idx){
+  const req = paymentRequests[idx];
+  if(!req) return alert("Request not found");
+  const code = "UNLK-" + Math.random().toString(36).slice(2,9).toUpperCase();
+  const when = Date.now();
+  const until = Date.now() + UNLOCK_DURATION_DAYS * 24 * 60 * 60 * 1000;
+  // push into unlockCodes history (kept)
+  unlockCodes.unshift({ code, for: req.username, when, until, used: false, usedBy: null, usedAt: null });
+  saveUnlockCodes();
+  // remove request from pending
+  paymentRequests.splice(idx,1);
+  savePaymentRequests();
+  closeModal();
+  showToast("Unlock code generated and saved to history", "success");
+  renderAll();
+}
+
+function declineRequest(idx){
+  if(!confirm("Decline request?")) return;
+  paymentRequests.splice(idx,1);
+  savePaymentRequests();
+  closeModal();
+  showToast("Request declined", "info");
+  renderAll();
+}
+
+function deleteCode(idx){
+  if(!confirm("Delete this code from history?")) return;
+  unlockCodes.splice(idx,1);
+  saveUnlockCodes();
+  showToast("Code deleted from history", "warn");
+  renderAll();
+}
+
+function copyCode(code){
+  if(!navigator.clipboard){
+    prompt("Copy code:", code);
+    return;
+  }
+  navigator.clipboard.writeText(code).then(()=> showToast("Code copied to clipboard", "success")).catch(()=>{ prompt("Copy code:", code); });
+}
+
+function resetAppData(){
+  if(!confirm("Reset app data? This will clear stored users, products, invoices, requests and codes.")) return;
+  localStorage.removeItem(LS_USERS);
+  localStorage.removeItem(LS_CURRENT);
+  localStorage.removeItem(LS_PAY_REQS);
+  localStorage.removeItem(LS_UNLOCK_CODES);
+  users = []; currentUser = null; paymentRequests = []; unlockCodes = [];
+  ensureAdminExists();
+  showToast("App reset. Admin recreated (admin/admin123)", "success");
+  setTimeout(()=> location.reload(), 700);
+}
+
+/* ---------- Paystack (frontend test) ---------- */
+function payToUnlock_viaPaystack(amountNaira){
+  if(!currentUser) return openLogin();
+  const email = prompt("Enter email for receipt (test):", currentUser.username + "@example.com") || (currentUser.username + "@example.com");
+  const amountKobo = Math.round(Number(amountNaira) * 100);
+  if(!amountKobo || amountKobo <= 0) return alert("Invalid amount");
+
+  const handler = window.PaystackPop.setup({
+    key: PAYSTACK_TEST_PUBLIC_KEY,
+    email: email,
+    amount: amountKobo,
+    currency: "NGN",
+    ref: 'MHYASI-' + Math.floor((Math.random() * 1e9)),
+    onClose: function(){
+      showToast('Payment window closed', 'warn');
+    },
+    callback: function(response){
+      // NOTE: production must verify transaction on server using secret key.
+      const u = findUser(currentUser.username);
+      if(!u) return alert("User not found after payment");
+      u.unlockedUntil = Date.now() + UNLOCK_DURATION_DAYS * 24 * 60 * 60 * 1000;
+      saveUsers();
+      showToast("Payment success — account unlocked", "success");
+      renderAll();
+    }
+  });
+  handler.openIframe();
+}
+
+/* ---------- unlock / payment request (user) ---------- */
+function openRequestPayment(){
+  if(!currentUser) return openLogin();
+  showModal(`
+    <h3>Request Payment / Unlock</h3>
+    <div class="small">Enter amount and details for admin</div>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <input id="reqAmount" class="input" placeholder="Amount (₦)" type="number" />
+      <input id="reqDetails" class="input" placeholder="Details (optional)" />
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="btn ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" id="doReqBtn">Send Request</button>
+    </div>
+  `);
+  setTimeout(()=> {
+    document.getElementById("doReqBtn").onclick = ()=>{
+      const a = Number(document.getElementById("reqAmount").value) || 0;
+      const d = document.getElementById("reqDetails").value || "";
+      if(a <= 0) return alert("Enter amount");
+      paymentRequests.push({ username: currentUser.username, amount: a, details: d, created: Date.now() });
+      savePaymentRequests();
+      closeModal();
+      showToast("Request sent to admin", "info");
+      renderAll();
+    };
+  },50);
+}
+
+function openEnterUnlockCode(){
+  showModal(`
+    <h3>Enter Unlock Code</h3>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <input id="unlockCodeInput" class="input" placeholder="Enter code" />
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="btn ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" id="doUnlockBtn">Unlock</button>
+    </div>
+  `);
+  setTimeout(()=> {
+    document.getElementById("doUnlockBtn").onclick = ()=>{
+      const codeInput = (document.getElementById("unlockCodeInput").value || "").trim();
+      if(!codeInput) return alert("Enter code");
+      const found = unlockCodes.find(x=>x.code === codeInput);
+      if(!found) return alert("Invalid code");
+      if(found.until < Date.now()) return alert("Code expired");
+      if(found.used) return alert("Code already used by " + (found.usedBy || "another user"));
+      // mark used but keep in history
+      found.used = true;
+      found.usedBy = currentUser ? currentUser.username : null;
+      found.usedAt = Date.now();
+      saveUnlockCodes();
+      // also unlock the user (set unlockedUntil)
+      const target = findUser(found.for);
+      if(target){
+        target.unlockedUntil = found.until; // until same expiry as code
+        saveUsers();
+      }
+      closeModal();
+      showToast("Code accepted — account unlocked", "success");
+      renderAll();
+    };
+  },50);
+}
+
+/* ---------- Product CRUD ---------- */
+function resetProductForm(){
+  editingId = null;
+  pName.value = ""; pPrice.value = ""; pQty.value = "";
+  saveProductBtn.textContent = "Save";
+}
+
+function onEditProduct(id){
+  if(!requireAuth()) return;
+  const p = products.find(x=>x.id === id);
+  if(!p) return alert("Product not found");
+  pName.value = p.name; pPrice.value = p.price; pQty.value = p.qty;
+  editingId = id;
+  saveProductBtn.textContent = "Update";
+}
+
+function onDeleteProduct(id){
+  if(!requireAuth()) return;
+  if(!confirm("Delete product?")) return;
+  products = products.filter(x=>x.id !== id);
+  persistViewedAccountData();
+  renderProducts();
+  renderSummary();
+  showToast("Product deleted", "warn");
+}
+
+function saveProduct(){
+  if(!requireAuth()) return;
+  const uRec = findUser(viewedAccount);
+  const unlocked = uRec && uRec.unlockedUntil && uRec.unlockedUntil > Date.now();
+  if(!editingId && !unlocked && products.length >= FREE_PRODUCT_LIMIT){
+    return alert("Free product limit reached. Request unlock or pay to unlock.");
+  }
+  const name = (pName.value || "").trim();
+  const price = Number(pPrice.value) || 0;
+  const qty = Number(pQty.value) || 0;
+  if(!name) return alert("Enter product name");
+  if(editingId){
+    const p = products.find(x=>x.id === editingId);
+    if(!p) return alert("Missing product");
+    p.name = name; p.price = price; p.qty = qty;
+    showToast("Product updated", "success");
+  } else {
+    const id = "p_" + Math.random().toString(36).slice(2,9);
+    products.push({ id, name, price, qty });
+    showToast("Product added", "success");
+  }
+  persistViewedAccountData();
+  resetProductForm();
+  renderProducts();
+  renderSummary();
+}
+
+/* ---------- renderers ---------- */
+function renderAuthControls(){
+  if(currentUser){
+    let html = `<span style="margin-right:12px;color:#fff;font-weight:600">Hi, ${escapeHtml(currentUser.username)}${currentUser.isAdmin ? " (admin)" : ""}</span>`;
+    if(currentUser.isAdmin) html += `<button class="btn ghost" id="adminBtn" style="margin-right:8px">Admin</button>`;
+    html += `<button class="btn ghost" id="logoutBtn">Logout</button>`;
+    authControls.innerHTML = html;
+    if(currentUser.isAdmin) document.getElementById("adminBtn").onclick = openAdminPanel;
+    document.getElementById("logoutBtn").onclick = logoutUser;
+    whoInfo.textContent = `Viewing: ${viewedAccount || currentUser.username}`;
+  } else {
+    authControls.innerHTML = `<button class="btn ghost" id="regBtn">Register</button> <button class="btn" id="loginBtn">Login</button>`;
+    document.getElementById("regBtn").onclick = openRegister;
+    document.getElementById("loginBtn").onclick = openLogin;
+    whoInfo.textContent = `Not logged in`;
+  }
+}
+
+function renderProducts(filterText){
+  productsTableBody.innerHTML = "";
+  const f = (filterText||"").trim().toLowerCase();
+  const list = products.filter(p => !f || p.name.toLowerCase().includes(f));
+  list.forEach(p=>{
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${escapeHtml(p.name)}</td>
+      <td class="center">₦${Number(p.price).toLocaleString()}</td>
+      <td class="center">${p.qty}</td>
+      <td class="center">
+        <button class="btn ghost" onclick="onEditProduct('${p.id}')">Edit</button>
+        <button class="btn ghost" onclick="addToCartById('${p.id}')">Add</button>
+        <button class="btn" onclick="onDeleteProduct('${p.id}')">Delete</button>
+      </td>`;
+    productsTableBody.appendChild(tr);
+  });
+  viewedLabel.textContent = viewedAccount || "—";
+  calculateSummary();
+  renderLockNotice();
+}
+
+function calculateSummary(){
+  sumItems.textContent = products.length;
+  const stock = products.reduce((s,p)=>s + Number(p.qty||0),0);
+  const value = products.reduce((s,p)=>s + (Number(p.qty||0) * Number(p.price||0)),0);
+  sumStock.textContent = stock;
+  sumValue.textContent = "₦" + value.toLocaleString();
+}
+
+function renderLockNotice(){
+  lockNoticeWrap.innerHTML = "";
+  if(!viewedAccount) return;
+  const user = findUser(viewedAccount);
+  const unlocked = user && user.unlockedUntil && user.unlockedUntil > Date.now();
+  unlockCounter.textContent = "";
+  if(user && user.unlockedUntil){
+    const msLeft = user.unlockedUntil - Date.now();
+    if(msLeft > 0){
+      const days = Math.floor(msLeft / (24*60*60*1000));
+      unlockCounter.textContent = `Unlocked — ${days} day(s) remaining.`;
+    } else {
+      user.unlockedUntil = null;
+      saveUsers();
+    }
+  }
+  if(!unlocked && products.length >= FREE_PRODUCT_LIMIT){
+    lockNoticeWrap.innerHTML = `<div class="notice">Free product limit reached. <a href="#" id="linkRequest">Request unlock</a> — or <a href="#" id="linkPay">Pay to Unlock</a>.</div>`;
+    document.getElementById("linkRequest").onclick = (e)=>{ e.preventDefault(); openRequestPayment(); };
+    document.getElementById("linkPay").onclick = (e)=>{ e.preventDefault(); promptPayToUnlock(); };
+  } else if(unlocked){
+    const until = new Date(user.unlockedUntil).toLocaleString();
+    lockNoticeWrap.innerHTML = `<div class="notice" style="background:#ecfdf5;border-color:#bbf7d0;color:#064e3b">Unlocked until ${escapeHtml(until)}</div>`;
+  }
+}
+
+/* ---------- quick pay prompt ---------- */
+function promptPayToUnlock(){
+  if(!currentUser) return openLogin();
+  const amount = prompt("Enter amount (₦) to pay for unlock (test):", "1000");
+  if(!amount) return;
+  const num = Number(amount);
+  if(!num || num <= 0) return alert("Invalid amount");
+  payToUnlock_viaPaystack(num);
+}
+
+/* ---------- Cart ---------- */
+function addToCartById(id){
+  if(!requireAuth()) return;
+  const p = products.find(x=>x.id === id);
+  if(!p) return alert("Product not found");
+  const existing = cart.find(c=>c.id === p.id);
+  if(existing) existing.qty += 1;
+  else cart.push({ id: p.id, name: p.name, price: p.price, qty: 1 });
+  renderCart();
+}
+
+function renderCart(){
+  cartTableBody.innerHTML = "";
+  cart.forEach((c,i)=>{
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${escapeHtml(c.name)}</td>
+      <td class="center">₦${Number(c.price).toLocaleString()}</td>
+      <td class="center"><input type="number" value="${c.qty}" min="1" style="width:70px" onchange="updateCartQty(${i}, this.value)" /></td>
+      <td class="center">₦${(c.qty*c.price).toLocaleString()}</td>
+      <td class="center"><button class="btn ghost" onclick="removeCartItem(${i})">Remove</button></td>`;
+    cartTableBody.appendChild(tr);
+  });
+  updateCartTotal();
+}
+
+function updateCartQty(index, v){
+  const q = Math.max(1, Number(v)||1);
+  cart[index].qty = q;
+  renderCart();
+}
+
+function removeCartItem(index){
+  cart.splice(index,1);
+  renderCart();
+}
+
+function updateCartTotal(){
+  const total = cart.reduce((s,i)=>s + (i.qty * i.price),0);
+  cartTotalEl.textContent = "₦" + total.toLocaleString();
+}
+
+/* ---------- Sales / Invoices ---------- */
+function completeSale(){
+  if(cart.length === 0) return showToast("Cart empty", "warn");
+  if(!requireAuth()) return;
+  const total = cart.reduce((s,i)=>s + (i.qty * i.price),0);
+  const inv = {
+    id: "inv_" + Math.random().toString(36).slice(2,9),
+    date: Date.now(),
+    customer: (document.getElementById("customerName").value || "").trim(),
+    items: JSON.parse(JSON.stringify(cart)),
+    total
+  };
+  invoices.unshift(inv);
+  persistViewedAccountData();
+  cart = [];
+  renderCart();
+  renderHistory();
+  showToast("Sale completed, invoice saved", "success");
+}
+
+function renderHistory(){
+  historyList.innerHTML = "";
+  invoices.forEach(inv=>{
+    const div = document.createElement("div");
+    div.style = "padding:10px;border-radius:8px;border:1px solid #eef2f7;margin-bottom:8px";
+    div.innerHTML = `<div style="display:flex;justify-content:space-between">
+      <div><b>${escapeHtml(inv.id)}</b> — ${new Date(inv.date).toLocaleString()}</div>
+      <div class="small">₦${inv.total.toLocaleString()}</div>
+    </div>
+    <div class="small">${escapeHtml(inv.customer || "-")}</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+      <button class="btn ghost" onclick='viewInvoice("${inv.id}")'>View</button>
+      <button class="btn" onclick='downloadInvoicePdf("${inv.id}")'>PDF</button>
+      <button class="btn ghost" onclick='deleteInvoice("${inv.id}")'>Delete</button>
+    </div>`;
+    historyList.appendChild(div);
+  });
+}
+
+function viewInvoice(id){
+  const inv = invoices.find(x=>x.id === id);
+  if(!inv) return alert("Invoice not found");
+  const rows = inv.items.map(i=>`<tr><td>${escapeHtml(i.name)}</td><td>${i.qty}</td><td>₦${Number(i.price).toLocaleString()}</td><td>₦${(i.qty*i.price).toLocaleString()}</td></tr>`).join("");
+  showModal(`
+    <h3>Invoice ${escapeHtml(inv.id)}</h3>
+    <div class="small">${new Date(inv.date).toLocaleString()}</div>
+    <table style="width:100%;margin-top:10px;border-collapse:collapse">
+      <thead><tr><th>Name</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
+      <div class="small">Customer: ${escapeHtml(inv.customer || "-")}</div>
+      <div style="font-weight:800">Total: ₦${inv.total.toLocaleString()}</div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="btn ghost" onclick="closeModal()">Close</button>
+      <button class="btn" onclick='downloadInvoicePdf("${inv.id}")'>Download PDF</button>
+    </div>
+  `);
+}
+
+function deleteInvoice(id){
+  if(!confirm("Delete invoice?")) return;
+  invoices = invoices.filter(x=>x.id !== id);
+  persistViewedAccountData();
+  renderHistory();
+  showToast("Invoice deleted", "warn");
+}
+
+/* ---------- Export / PDF ---------- */
+function downloadCsv(filename, rows){
+  const csv = rows.map(r=>r.map(cell=>`"${String(cell).replace(/"/g,'""')}"`).join(",")).join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function exportInvoicesCsv(){
+  const rows = [["invoiceId","date","customer","total","items"]];
+  invoices.forEach(inv=>{
+    const items = inv.items.map(i=>`${i.name} (x${i.qty})`).join("; ");
+    rows.push([inv.id, new Date(inv.date).toISOString(), inv.customer || "", inv.total, items]);
+  });
+  downloadCsv("invoices_"+(viewedAccount||"account")+".csv", rows);
+}
+
+function exportAllInvoicesPdf(){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  let y = 12;
+  doc.setFontSize(14);
+  doc.text("Invoices - " + (viewedAccount || "Account"), 12, y);
+  y += 8;
+  invoices.forEach(inv=>{
+    if(y > 260){ doc.addPage(); y = 12; }
+    doc.setFontSize(11);
+    doc.text(`${inv.id} — ${new Date(inv.date).toLocaleString()} — ₦${inv.total}`, 12, y);
+    y += 6;
+    inv.items.forEach(it => {
+      doc.text(`- ${it.name} x${it.qty} @ ₦${it.price}`, 16, y);
+      y += 6;
+    });
+    y += 4;
+  });
+  doc.save("invoices_"+(viewedAccount||"account")+".pdf");
+}
+
+function downloadInvoicePdf(id){
+  const inv = invoices.find(x=>x.id === id);
+  if(!inv) return alert("Invoice not found");
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  doc.setFontSize(16);
+  doc.text(`Invoice ${inv.id}`, 12, 18);
+  doc.setFontSize(11);
+  doc.text(`Date: ${new Date(inv.date).toLocaleString()}`, 12, 26);
+  doc.text(`Customer: ${inv.customer || "—"}`, 12, 34);
+  const rows = inv.items.map(i=>[i.name, String(i.qty), "₦" + Number(i.price).toLocaleString(), "₦" + (i.qty*i.price).toLocaleString()]);
+  doc.autoTable({
+    startY: 42,
+    head: [['Item','Qty','Price','Total']],
+    body: rows
+  });
+  doc.text(`Total: ₦${inv.total.toLocaleString()}`, 12, doc.previousAutoTable.finalY + 10);
+  doc.save(inv.id + ".pdf");
+}
+
+/* ---------- Utilities ---------- */
+function updatePendingCount(){ pendingCount.textContent = paymentRequests.length; }
+
+function requireAuth(role){
+  if(!currentUser){ openLogin(); return false; }
+  if(role === "admin" && !currentUser.isAdmin){ alert("Admin only"); return false; }
+  return true;
+}
+
+/* ---------- bindings ---------- */
+saveProductBtn.onclick = saveProduct;
+resetFormBtn.onclick = resetProductForm;
+searchProducts.oninput = ()=> renderProducts(searchProducts.value);
+previewBtn.onclick = ()=> viewCartPreview();
+completeSaleBtn.onclick = ()=> completeSale();
+clearCartBtn.onclick = ()=> { if(confirm("Clear cart?")){ cart=[]; renderCart(); } };
+openRequestPaymentBtn.onclick = ()=> openRequestPayment();
+payToUnlockBtn.onclick = ()=> {
+  const amt = prompt("Enter amount (₦) to pay for unlock (test):", "1000");
+  if(!amt) return; const n = Number(amt); if(!n||n<=0) return alert("Invalid amount");
+  payToUnlock_viaPaystack(n);
+};
+enterCodeBtn.onclick = ()=> openEnterUnlockCode();
+exportCsvBtn.onclick = ()=> exportInvoicesCsv();
+exportPdfBtn.onclick = ()=> exportAllInvoicesPdf();
+clearHistoryBtn.onclick = ()=> { if(confirm("Clear invoice history?")){ invoices=[]; persistViewedAccountData(); renderHistory(); } };
+
+/* ---------- cart preview ---------- */
+function viewCartPreview(){
+  if(cart.length === 0) return showToast("Cart empty", "warn");
+  const rows = cart.map(i=>`<tr><td>${escapeHtml(i.name)}</td><td>${i.qty}</td><td>₦${i.price.toLocaleString()}</td><td>₦${(i.qty*i.price).toLocaleString()}</td></tr>`).join("");
+  showModal(`
+    <h3>Cart Preview</h3>
+    <table style="width:100%;margin-top:10px;border-collapse:collapse">
+      <thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
+      <div class="small">Customer: ${escapeHtml(document.getElementById("customerName").value || "-")}</div>
+      <div style="font-weight:800">Total: ₦${cart.reduce((s,i)=>s + (i.qty*i.price),0).toLocaleString()}</div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="btn ghost" onclick="closeModal()">Close</button>
+      <button class="btn" onclick="completeSale(); closeModal();">Complete Sale</button>
+    </div>
+  `);
+}
+
+/* ---------- PWA install handling (custom popup) ---------- */
+window.addEventListener('beforeinstallprompt', (e) => {
+  // Prevent the mini-infobar from appearing on mobile
+  e.preventDefault();
+  deferredPrompt = e;
+  // show our custom install UI
+  installPromptEl.style.display = 'flex';
+  installPromptEl.setAttribute('aria-hidden', 'false');
+});
+
+installNowBtn.addEventListener('click', async () => {
+  if (!deferredPrompt) return;
+  installNowBtn.disabled = true;
+  await deferredPrompt.prompt();
+  const choice = await deferredPrompt.userChoice;
+  // hide custom UI
+  installPromptEl.style.display = 'none';
+  installPromptEl.setAttribute('aria-hidden', 'true');
+  deferredPrompt = null;
+  installNowBtn.disabled = false;
+  if (choice.outcome === 'accepted') {
+    showToast('App installed', 'success', 2500);
+  } else {
+    showToast('Install dismissed', 'info', 2000);
+  }
+});
+
+installDismissBtn.addEventListener('click', () => {
+  installPromptEl.style.display = 'none';
+  installPromptEl.setAttribute('aria-hidden', 'true');
+  // keep deferredPrompt so user can still install via browser UI later
+});
+
+/* When app is installed (optional handling) */
+window.addEventListener('appinstalled', (evt) => {
+  showToast('Mhyasi Store installed', 'success', 2500);
+});
+
+/* ---------- Service worker registration ---------- */
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('service-worker.js').then(reg => {
+    console.log('Service worker registered.', reg);
+  }).catch(err => {
+    console.error('SW register failed:', err);
+  });
+}
+
+/* ---------- init load & render ---------- */
+function renderSummary(){
+  calculateSummary();
+  updatePendingCount();
+  freeLimitText.textContent = FREE_PRODUCT_LIMIT;
+}
+
+function renderAll(){
+  renderAuthControls();
+  renderProducts();
+  renderCart();
+  renderHistory();
+  renderSummary();
+}
+
+/* ---------- storage load ---------- */
+function loadFromStorage(){
+  users = JSON.parse(localStorage.getItem(LS_USERS) || "[]");
+  currentUser = JSON.parse(localStorage.getItem(LS_CURRENT) || "null");
+  paymentRequests = JSON.parse(localStorage.getItem(LS_PAY_REQS) || "[]");
+  unlockCodes = JSON.parse(localStorage.getItem(LS_UNLOCK_CODES) || "[]");
+  viewedAccount = currentUser ? currentUser.username : null;
+  loadViewedAccountData();
+  loadTheme();
+  renderAll();
+}
+
+/* ---------- expose small API for inline handlers ---------- */
+window.onEditProduct = onEditProduct;
+window.onDeleteProduct = onDeleteProduct;
+window.addToCartById = addToCartById;
+window.viewInvoice = viewInvoice;
+window.downloadInvoicePdf = downloadInvoicePdf;
+window.approveRequest = approveRequest;
+window.declineRequest = declineRequest;
+window.openAdminPanel = openAdminPanel;
+window.copyCode = copyCode;
+window.deleteCode = deleteCode;
+
+/* ---------- ensure admin, load and ready ---------- */
+ensureAdminExists();
+loadFromStorage();
+console.log("✅ Mhyasi Store — final loaded. Admin: admin / admin123 (Paystack test key present).");
+
+</script>
+</body>
+</html>
