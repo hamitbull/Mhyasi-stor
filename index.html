@@ -208,17 +208,35 @@ async function loadProducts(){
 }
 
 function renderProductsTable(){
-  const tbody = $('#productsTable tbody'); tbody.innerHTML='';
+  const tbody = $('#productsTable tbody');
+  tbody.replaceChildren();
   products.forEach(p=>{
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${p.name}</td><td>${toCurrency(p.price)}</td><td>${p.qty}</td><td><button class="btn" onclick='addToCart("${p.id}")'>Add</button> <button class="btn" style="background:#fff;color:#111;border:1px solid #e6e9ef" onclick='editProduct("${p.id}")'>Edit</button> <button style="background:#eee;color:#111;border:none;padding:6px;border-radius:6px" onclick='delProduct("${p.id}")'>Del</button></td>`;
-    tbody.appendChild(tr);
+    const name = document.createElement('td'); name.textContent = p.name || '';
+    const price = document.createElement('td'); price.textContent = toCurrency(p.price);
+    const qty = document.createElement('td'); qty.textContent = String(p.qty ?? 0);
+    const actions = document.createElement('td');
+    const add = document.createElement('button'); add.className = 'btn'; add.textContent = 'Add'; add.onclick = () => window.addToCart(p.id);
+    const edit = document.createElement('button'); edit.className = 'btn'; edit.textContent = 'Edit'; edit.style.cssText = 'background:#fff;color:#111;border:1px solid #e6e9ef;margin-left:4px'; edit.onclick = () => window.editProduct(p.id);
+    const del = document.createElement('button'); del.textContent = 'Del'; del.style.cssText = 'background:#eee;color:#111;border:none;padding:6px;border-radius:6px;margin-left:4px'; del.onclick = () => window.delProduct(p.id);
+    actions.append(add, edit, del); tr.append(name, price, qty, actions); tbody.appendChild(tr);
   });
 }
 
 /* cart */
 window.addToCart = function(id){ const p = products.find(x=>String(x.id)===String(id)); if(!p) return alert('not found'); const exists = cart.find(c=>c.id==p.id); if(exists) exists.qty += 1; else cart.push({ id: p.id, name:p.name, price:p.price, qty:1 }); renderCart(); }
-function renderCart(){ const wrap = $('#cartItems'); wrap.innerHTML=''; let total=0; cart.forEach((c,i)=>{ total += c.price * c.qty; const div = document.createElement('div'); div.style='display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #eee'; div.innerHTML = `<div>${c.name} x ${c.qty}</div><div>${toCurrency(c.price*c.qty)} <button onclick='removeCart(${i})' style="margin-left:8px">Remove</button></div>`; wrap.appendChild(div); }); $('#cartTotal').textContent = toCurrency(total); }
+function renderCart(){
+  const wrap = $('#cartItems'); wrap.replaceChildren(); let total=0;
+  cart.forEach((c,i)=>{
+    total += c.price * c.qty;
+    const div = document.createElement('div'); div.style.cssText='display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #eee';
+    const label = document.createElement('span'); label.textContent = `${c.name} x ${c.qty}`;
+    const right = document.createElement('div'); right.textContent = toCurrency(c.price*c.qty);
+    const remove = document.createElement('button'); remove.textContent='Remove'; remove.style.marginLeft='8px'; remove.onclick=()=>removeCart(i);
+    right.appendChild(remove); div.append(label,right); wrap.appendChild(div);
+  });
+  $('#cartTotal').textContent = toCurrency(total);
+}
 function removeCart(i){ cart.splice(i,1); renderCart(); }
 $('#clearCartBtn').onclick = ()=>{ if(confirm('Clear cart?')){ cart=[]; renderCart(); } }
 
@@ -277,8 +295,7 @@ $('#completeSaleBtn').onclick = async ()=>{
   if(!currentUser) return openLogin();
   const invoice_id = 'INV-' + Math.random().toString(36).slice(2,9).toUpperCase();
   const customer = $('#customerName').value.trim();
-  const items = cart.map(c => ({ name: c.name, qty: c.qty, price: c.price }));
-  const total = items.reduce((s,i)=>s + i.qty*i.price,0);
+  const items = cart.map(c => ({ product_id: c.id, qty: c.qty }));
   const res = await fetch(API_BASE + '/api/invoices', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer '+token }, body: JSON.stringify({ invoice_id, customer, items, total })});
   if (res.status === 403) {
     const j = await res.json();
