@@ -4,7 +4,8 @@
   "description": "Mhyasi Store backend (Express + SQLite + file uploads + JWT)",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "check": "node --check server.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
