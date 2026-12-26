@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 void main() => runApp(const MhyasiApp());
@@ -78,7 +79,7 @@ class _StoreWebScreenState extends State<StoreWebScreen> {
     onPopInvokedWithResult: (didPop, result) async {
       if (!didPop) {
         final shouldExit = await _goBack();
-        if (shouldExit && mounted) Navigator.of(context).maybePop();
+        if (shouldExit) SystemNavigator.pop();
       }
     },
     child: Scaffold(
