@@ -12,3 +12,5 @@ flutter build apk --release
 ```
 
 The first APK build is for UI/device testing. Logo file selection and invoice printing need native WebView integration testing on Android before claiming those device features are fully supported.
+
+Build validation runs Flutter analysis against `lib/` only; Flutter's generated template test is not part of this original app.
