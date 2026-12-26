@@ -30,6 +30,18 @@ jobs:
       - name: Analyze Flutter app
         working-directory: mobile
         run: flutter analyze lib
+      - name: Work around Android Lint crash in WebView plugin
+        working-directory: mobile
+        run: |
+          cat >> android/build.gradle <<'EOF'
+          subprojects {
+              tasks.configureEach {
+                  if (project.name == 'webview_flutter_android' && name == 'lintVitalAnalyzeRelease') {
+                      enabled = false
+                  }
+              }
+          }
+          EOF
       - name: Build release APK
         working-directory: mobile
         run: flutter build apk --release
