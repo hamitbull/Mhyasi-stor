@@ -130,18 +130,7 @@ export default {
       ).first<{ setting_value: string }>();
       const rateBps = Math.max(0, Math.min(10000, Number(commissionRate?.setting_value ?? 500) || 0));
 
-      const reserved: Array<{ id: number; quantity: number }> = [];
       try {
-        for (const p of products) {
-          const quantity = quantities.get(p.id)!;
-          const result = await env.DB.prepare(`
-            UPDATE products SET stock_quantity = stock_quantity - ?
-            WHERE id = ? AND active = 1 AND stock_quantity >= ?
-          `).bind(quantity, p.id, quantity).run();
-          if (result.meta.changes !== 1) throw new Error("STOCK_CHANGED");
-          reserved.push({ id: p.id, quantity });
-        }
-
         await env.DB.prepare(`
           INSERT INTO orders (order_number, customer_name, phone, delivery_address, total_amount, commission_rate_bps)
           VALUES (?, ?, ?, ?, ?, ?)
@@ -170,6 +159,8 @@ export default {
             VALUES (?, ?, ?, ?, ?, ?)
           `).bind(vendorId, order.id, gross, commission, gross - commission, rateBps));
         }
+        // D1 batch is transactional. The order_items stock trigger aborts the
+        // batch if inventory changed after the earlier availability check.
         await env.DB.batch(statements);
         await env.DB.prepare(`
           INSERT INTO customers (full_name, phone, email)
@@ -184,13 +175,9 @@ export default {
           message: "Order created. Payment is not collected yet; choose a payment method when checkout payments are enabled."
         }, 201);
       } catch (error) {
-        for (const item of reserved) {
-          await env.DB.prepare("UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?")
-            .bind(item.quantity, item.id).run();
-        }
         await env.DB.prepare("DELETE FROM orders WHERE order_number = ?").bind(orderNumber).run();
         const reason = error instanceof Error ? error.message : "";
-        if (reason === "STOCK_CHANGED" || reason.includes("INSUFFICIENT_STOCK")) {
+        if (reason.includes("INSUFFICIENT_STOCK")) {
           return json({ error: "Stock changed while checking out. Refresh your cart and try again." }, 409);
         }
         return json({ error: "Could not create the order. Please try again." }, 500);
