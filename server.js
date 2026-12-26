@@ -183,9 +183,16 @@ function auth(req, res, next) {
 
   // CRUD Products
   app.post('/api/products', auth, (req, res) => {
-    const { name, price, qty } = req.body;
-    run(`INSERT INTO products (user_id,name,price,qty) VALUES (?,?,?,?)`, [req.user.id, name, price, qty]);
-    res.json({ ok: true });
+    const { name, price, qty } = req.body || {};
+    const cleanName = String(name || '').trim();
+    const cleanPrice = Number(price);
+    const cleanQty = Number(qty);
+    if (!cleanName || cleanName.length > 120 || !Number.isFinite(cleanPrice) || cleanPrice < 0 ||
+        cleanPrice > 1000000000 || !Number.isSafeInteger(cleanQty) || cleanQty < 0 || cleanQty > 1000000) {
+      return res.status(400).json({ error: 'Enter a valid product name, price and stock quantity.' });
+    }
+    run(`INSERT INTO products (user_id,name,price,qty) VALUES (?,?,?,?)`, [req.user.id, cleanName, cleanPrice, cleanQty]);
+    res.status(201).json({ ok: true });
   });
 
   app.get('/api/products', auth, (req, res) => {
@@ -217,14 +224,53 @@ function auth(req, res, next) {
 
   // Sales / Invoices
   app.post('/api/invoices', auth, (req, res) => {
-    const { invoice_id, customer, items, total } = req.body;
-    const user = get(`SELECT * FROM users WHERE id=?`, [req.user.id]);
+    const { invoice_id, customer, items } = req.body || {};
+    const user = get('SELECT unlocked_until FROM users WHERE id=?', [req.user.id]);
     const now = Date.now();
-    if (!user.unlocked_until || user.unlocked_until < now)
+    if (!user || !user.unlocked_until || user.unlocked_until < now) {
       return res.status(403).json({ error: 'Account locked. Request unlock' });
-    run(`INSERT INTO invoices (user_id,invoice_id,customer,items,total,created_at) VALUES (?,?,?,?,?,?)`,
-      [req.user.id, invoice_id, customer, JSON.stringify(items), total, Math.floor(now / 1000)]);
-    res.json({ ok: true });
+    }
+    const cleanInvoiceId = String(invoice_id || '').trim().slice(0, 60);
+    if (!cleanInvoiceId || !Array.isArray(items) || items.length < 1 || items.length > 50) {
+      return res.status(400).json({ error: 'Invoice ID and 1–50 valid items are required.' });
+    }
+
+    const quantities = new Map();
+    for (const item of items) {
+      const productId = Number(item && item.product_id);
+      const qty = Number(item && item.qty);
+      if (!Number.isSafeInteger(productId) || productId < 1 || !Number.isSafeInteger(qty) || qty < 1 || qty > 1000) {
+        return res.status(400).json({ error: 'Each invoice item needs a valid product and quantity.' });
+      }
+      quantities.set(productId, (quantities.get(productId) || 0) + qty);
+    }
+
+    const verifiedItems = [];
+    for (const [productId, qty] of quantities) {
+      const product = get('SELECT id,name,price,qty FROM products WHERE id=? AND user_id=?', [productId, req.user.id]);
+      if (!product) return res.status(404).json({ error: 'A product in this sale was not found.' });
+      if (product.qty < qty) return res.status(409).json({ error: product.name + ' does not have enough stock.' });
+      verifiedItems.push({ product_id: product.id, name: product.name, qty, price: Number(product.price) });
+    }
+    const total = verifiedItems.reduce((sum, item) => sum + item.qty * item.price, 0);
+    if (!Number.isFinite(total) || total < 0) return res.status(400).json({ error: 'Invalid invoice total.' });
+
+    try {
+      db.run('BEGIN IMMEDIATE');
+      for (const item of verifiedItems) {
+        db.run('UPDATE products SET qty=qty-? WHERE id=? AND user_id=? AND qty>=?', [item.qty, item.product_id, req.user.id, item.qty]);
+        if (db.getRowsModified() !== 1) throw new Error('STOCK_CHANGED');
+      }
+      db.run('INSERT INTO invoices (user_id,invoice_id,customer,items,total,created_at) VALUES (?,?,?,?,?,?)',
+        [req.user.id, cleanInvoiceId, String(customer || '').slice(0, 120), JSON.stringify(verifiedItems), total, Math.floor(now / 1000)]);
+      db.run('COMMIT');
+      saveDb();
+      res.status(201).json({ ok: true, total });
+    } catch (error) {
+      try { db.run('ROLLBACK'); } catch (_) {}
+      if (error && error.message === 'STOCK_CHANGED') return res.status(409).json({ error: 'Stock changed. Refresh products and try again.' });
+      res.status(500).json({ error: 'Could not complete sale.' });
+    }
   });
 
   app.get('/api/invoices', auth, (req, res) => {
