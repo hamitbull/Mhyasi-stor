@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "check": "node --check server.js",
-    "test": "npm run check"
+    "test": "npm run check",
+    "export:d1": "node scripts/export-sqlite-to-d1.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
