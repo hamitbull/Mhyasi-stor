@@ -72,7 +72,7 @@ function positiveNumber(v) { return Number.isFinite(Number(v)) && Number(v) > 0;
 (async () => {
   const SQL = await initSqlJs();
   db = fs.existsSync(DB_FILE) ? new SQL.Database(fs.readFileSync(DB_FILE)) : new SQL.Database();
-  db.run(\`
+  db.run(`
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE, password TEXT,
       role TEXT DEFAULT 'user', shop_name TEXT, shop_address TEXT, logo_path TEXT, unlocked_until INTEGER
@@ -90,7 +90,7 @@ function positiveNumber(v) { return Number.isFinite(Number(v)) && Number(v) > 0;
     CREATE TABLE IF NOT EXISTS unlock_codes (
       id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, for_username TEXT, until INTEGER, used INTEGER DEFAULT 0
     );
-  \`);
+  `);
   saveDb();
 
   const app = express();
