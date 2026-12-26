@@ -95,7 +95,8 @@
 
 <script>
 /* CONFIG */
-const API_BASE = "https://store-final.onrender.com"; // ← Render backend link ɗinki
+// Keep the original service until the Cloudflare backend is deployed.
+const API_BASE = (window.MHYASI_API_BASE || "https://store-final.onrender.com").replace(/\/$/, '');
 const FREE_PRODUCT_LIMIT = 5;
 
 let token = localStorage.getItem('mhyasi_token') || null;
@@ -277,7 +278,7 @@ $('#completeSaleBtn').onclick = async ()=>{
   if(!currentUser) return openLogin();
   const invoice_id = 'INV-' + Math.random().toString(36).slice(2,9).toUpperCase();
   const customer = $('#customerName').value.trim();
-  const items = cart.map(c => ({ name: c.name, qty: c.qty, price: c.price }));
+  const items = cart.map(c => ({ product_id: c.id, name: c.name, qty: c.qty }));
   const total = items.reduce((s,i)=>s + i.qty*i.price,0);
   const res = await fetch(API_BASE + '/api/invoices', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer '+token }, body: JSON.stringify({ invoice_id, customer, items, total })});
   if (res.status === 403) {
