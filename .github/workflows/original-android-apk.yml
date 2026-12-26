@@ -53,11 +53,15 @@ jobs:
               }
           }
           EOF
-      - name: Build release APK
-        working-directory: mobile
-        run: flutter build apk --release
+      - name: Build release APK with Gradle
+        working-directory: mobile/android
+        run: ./gradlew :app:assembleRelease --stacktrace --no-daemon
+      - name: Verify APK output
+        run: |
+          test -s mobile/android/app/build/outputs/apk/release/app-release.apk
+          ls -lh mobile/android/app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
           name: original-mhyasi-store-apk
-          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
