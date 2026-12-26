@@ -42,6 +42,17 @@ jobs:
               }
           }
           EOF
+      - name: Ensure AndroidX Maven repositories are configured
+        working-directory: mobile
+        run: |
+          cat >> android/build.gradle <<'EOF'
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          EOF
       - name: Build release APK
         working-directory: mobile
         run: flutter build apk --release
