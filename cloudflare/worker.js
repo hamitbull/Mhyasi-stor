@@ -5,7 +5,7 @@ const dec = new TextDecoder();
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers }
 });
-const fail = (error, status = 400) => json({ ok: false, error }, status);
+const fail = (error, status = 400, headers = {}) => json({ ok: false, error }, status, headers);
 const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
 const fromB64u = (value) => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4)), c => c.charCodeAt(0));
 const randomHex = (n = 16) => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => x.toString(16).padStart(2, '0')).join('');
